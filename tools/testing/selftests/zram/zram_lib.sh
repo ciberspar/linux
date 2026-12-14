@@ -57,10 +57,13 @@ zram_cleanup()
 		swapoff /dev/zram$i
 	done
 
-	for i in $(seq $dev_start $dev_mounted); do
-		umount /dev/zram$i
-	done
-
+		for i in $(seq $dev_start $dev_end); do
+			if ! cat /sys/class/zram-control/hot_add > /dev/null; then
+				zram_error "failed to add zram device"
+				return 1
+			fi
+		done
+		
 	for i in $(seq $dev_start $dev_end); do
 		echo 1 > /sys/block/zram${i}/reset
 		rm -rf zram$i
