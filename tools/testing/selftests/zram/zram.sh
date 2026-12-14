@@ -23,8 +23,8 @@ run_zram()
 		failed=1
 	fi
 	if [ "$result" -eq 4 ]; then
-    skipped=$((skipped + 1))
-    fi
+		skipped=$((skipped + 1))
+	fi
 
 	echo ""
 
