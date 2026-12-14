@@ -57,7 +57,7 @@ zram_fill_fs()
 }
 
 check_prereqs
-zram_load
+zram_load || exit $?
 zram_max_streams
 zram_compress_alg
 zram_set_disksizes
