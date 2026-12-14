@@ -260,18 +260,22 @@ zram_swapoff()
 zram_makefs()
 {
 	local i=$dev_start
+	local failed=0
+
 	for fs in $zram_filesystems; do
-		# if requested fs not supported default it to ext2
 		which mkfs.$fs > /dev/null 2>&1 || fs=ext2
 
 		echo "make $fs filesystem on /dev/zram$i"
 		mkfs.$fs /dev/zram$i > err.log 2>&1
 		if [ $? -ne 0 ]; then
 			cat err.log
-			echo "FAIL failed to make $fs on /dev/zram$i"
+			zram_error "mkfs.$fs failed on /dev/zram$i"
+			failed=1
+		else
+			echo "zram mkfs.$fs: OK"
 		fi
+
 		i=$(($i + 1))
-		echo "zram mkfs.$fs: OK"
 	done
 }
 
