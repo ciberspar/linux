@@ -13,6 +13,11 @@ module_load=-1
 sys_control=-1
 # Kselftest framework requirement - SKIP code is 4.
 ksft_skip=4
+zram_error()
+{
+	echo "FAIL: $*" >&2
+	ERR_CODE=1
+}
 kernel_version=`uname -r | cut -d'.' -f1,2`
 kernel_major=${kernel_version%.*}
 kernel_minor=${kernel_version#*.}
