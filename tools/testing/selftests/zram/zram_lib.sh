@@ -163,13 +163,16 @@ zram_compress_alg()
 
 	for alg in $zram_algs; do
 		local sys_path="/sys/block/zram${i}/comp_algorithm"
-		echo "$alg" >	$sys_path || \
-			echo "FAIL can't set '$alg' to $sys_path"
+
+		if ! echo "$alg" > "$sys_path"; then
+			zram_error "can't set compression algorithm '$alg' on /dev/zram$i"
+			i=$(($i + 1))
+			continue
+		fi
+
 		i=$(($i + 1))
 		echo "$sys_path = '$alg'"
 	done
-
-	echo "zram set compression algorithm: OK"
 }
 
 zram_set_disksizes()
