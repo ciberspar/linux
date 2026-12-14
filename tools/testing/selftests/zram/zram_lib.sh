@@ -201,14 +201,16 @@ zram_set_memlimit()
 	local i=$dev_start
 	for ds in $zram_mem_limits; do
 		local sys_path="/sys/block/zram${i}/mem_limit"
-		echo "$ds" >	$sys_path || \
-			echo "FAIL can't set '$ds' to $sys_path"
 
-		i=$(($i + 1))
+		if ! echo "$ds" > "$sys_path"; then
+			zram_error "can't set memory limit '$ds' on /dev/zram$i"
+			i=$(($i + 1))
+			continue
+		fi
+
 		echo "$sys_path = '$ds'"
+		i=$(($i + 1))
 	done
-
-	echo "zram set memory limit: OK"
 }
 
 zram_makeswap()
