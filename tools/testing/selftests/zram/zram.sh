@@ -22,6 +22,9 @@ run_zram()
 	elif [ "$result" -ne 0 ] && [ "$result" -ne 4 ]; then
 		failed=1
 	fi
+	if [ "$result" -eq 4 ]; then
+    skipped=$((skipped + 1))
+    fi
 
 	echo ""
 
@@ -31,6 +34,13 @@ run_zram()
 		failed=1
 	elif [ "$result" -ne 0 ] && [ "$result" -ne 4 ]; then
 		failed=1
+	fi
+	if [ "$result" -eq 4 ]; then
+    skipped=$((skipped + 1))
+    fi
+
+	if [ "$failed" -eq 0 ] && [ "$skipped" -eq 2 ]; then
+		return 4
 	fi
 
 	return "$failed"
