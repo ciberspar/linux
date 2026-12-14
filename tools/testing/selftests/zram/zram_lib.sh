@@ -257,7 +257,7 @@ zram_swapoff()
 	fi
 }
 
-zram_makefs()
+zram_makefs() 
 {
 	local i=$dev_start
 	local failed=0
