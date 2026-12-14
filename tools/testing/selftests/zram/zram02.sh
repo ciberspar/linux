@@ -29,7 +29,7 @@ zram_sizes="1048576" # 1M
 zram_mem_limits="1M"
 
 check_prereqs
-zram_load
+zram_load || exit $?
 zram_max_streams
 zram_set_disksizes
 zram_set_memlimit
