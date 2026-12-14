@@ -57,13 +57,6 @@ zram_cleanup()
 		swapoff /dev/zram$i
 	done
 
-		for i in $(seq $dev_start $dev_end); do
-			if ! cat /sys/class/zram-control/hot_add > /dev/null; then
-				zram_error "failed to add zram device"
-				return 1
-			fi
-		done
-		
 	for i in $(seq $dev_start $dev_end); do
 		echo 1 > /sys/block/zram${i}/reset
 		rm -rf zram$i
@@ -93,7 +86,10 @@ zram_load()
 		sys_control=1
 
 		for i in $(seq $dev_start $dev_end); do
-			cat /sys/class/zram-control/hot_add > /dev/null
+			if ! cat /sys/class/zram-control/hot_add > /dev/null; then
+			    zram_error "failed to add zram device"
+				return 1
+			fi
 		done
 
 		echo "all zram devices (/dev/zram$dev_start~$dev_end" \
