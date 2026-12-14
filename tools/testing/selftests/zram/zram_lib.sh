@@ -257,7 +257,7 @@ zram_swapoff()
 	fi
 }
 
-zram_makefs() 
+zram_makefs()
 {
 	local i=$dev_start
 	local failed=0
@@ -282,13 +282,23 @@ zram_makefs()
 zram_mount()
 {
 	local i=0
+	local failed=0
+
 	for i in $(seq $dev_start $dev_end); do
 		echo "mount /dev/zram$i"
-		mkdir zram$i
-		mount /dev/zram$i zram$i > /dev/null || \
-			echo "FAIL mount /dev/zram$i failed"
+		mkdir -p zram$i
+
+		if ! mount /dev/zram$i zram$i > err.log 2>&1; then
+			cat err.log
+			zram_error "mount failed on /dev/zram$i"
+			failed=1
+			continue
+		fi
+
 		dev_mounted=$i
 	done
 
-	echo "zram mount of zram device(s): OK"
+	if [ "$failed" -eq 0 ]; then
+		echo "zram mount of zram device(s): OK"
+	fi
 }
