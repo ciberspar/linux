@@ -7,6 +7,7 @@ TCID="zram.sh"
 
 run_zram()
 {
+    local skipped=0
 	local failed=0
 	local result
 
