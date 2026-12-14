@@ -65,7 +65,10 @@ zram_set_memlimit
 zram_makefs
 zram_mount
 
-zram_fill_fs
+if [ "$ERR_CODE" -eq 0 ]; then
+	zram_fill_fs
+fi
+
 zram_cleanup
 
 if [ "$ERR_CODE" -ne 0 ]; then
