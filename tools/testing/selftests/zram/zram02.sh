@@ -37,8 +37,10 @@ zram_makeswap
 zram_swapoff
 zram_cleanup
 
-if [ $ERR_CODE -ne 0 ]; then
+if [ "$ERR_CODE" -ne 0 ]; then
 	echo "$TCID : [FAIL]"
+	exit 1
 else
 	echo "$TCID : [PASS]"
+	exit 0
 fi
