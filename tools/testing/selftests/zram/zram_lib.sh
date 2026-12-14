@@ -99,9 +99,9 @@ zram_load()
 
 	# detect old kernel or built-in
 	if ! modprobe zram num_devices=$dev_num; then
-	zram_error "failed to load zram module"
-	return 1
-    fi
+		zram_error "failed to load zram module"
+		return 1
+	fi
 	if [ ! -d "/sys/class/zram-control" ]; then
 		if grep -q '^zram' /proc/modules; then
 			rmmod zram > /dev/null 2>&1
