@@ -116,8 +116,10 @@ zram_load()
 				"zram-control interface"
 			exit $ksft_skip
 		fi
-		modprobe zram num_devices=$dev_num
-	fi
+		if ! modprobe zram num_devices=$dev_num; then
+        zram_error "failed to load zram module"
+        return 1
+	    fi
 
 	module_load=1
 	dev_end=$(($dev_num - 1))
