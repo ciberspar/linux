@@ -33,8 +33,11 @@ zram_load || exit $?
 zram_max_streams
 zram_set_disksizes
 zram_set_memlimit
-zram_makeswap
-zram_swapoff
+if [ "$ERR_CODE" -eq 0 ]; then
+	zram_makeswap
+	zram_swapoff
+fi
+
 zram_cleanup
 
 if [ "$ERR_CODE" -ne 0 ]; then
