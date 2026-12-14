@@ -206,24 +206,34 @@ zram_makeswap()
 {
 	echo "make swap with zram device(s)"
 	local i=$dev_start
+	local failed=0
+
 	for i in $(seq $dev_start $dev_end); do
+		# Prepare the swap area.
 		mkswap /dev/zram$i > err.log 2>&1
 		if [ $? -ne 0 ]; then
 			cat err.log
-			echo "FAIL mkswap /dev/zram$1 failed"
+			zram_error "mkswap failed on /dev/zram$i"
+			failed=1
+			continue
 		fi
 
+		# Activate the swap device.
 		swapon /dev/zram$i > err.log 2>&1
 		if [ $? -ne 0 ]; then
 			cat err.log
-			echo "FAIL swapon /dev/zram$1 failed"
+			zram_error "swapon failed on /dev/zram$i"
+			failed=1
+			continue
 		fi
 
 		echo "done with /dev/zram$i"
 		dev_makeswap=$i
 	done
 
-	echo "zram making zram mkswap and swapon: OK"
+	if [ "$failed" -eq 0 ]; then
+		echo "zram making zram mkswap and swapon: OK"
+	fi
 }
 
 zram_swapoff()
