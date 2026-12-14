@@ -179,16 +179,19 @@ zram_set_disksizes()
 {
 	echo "set disk size to zram device(s)"
 	local i=$dev_start
+
 	for ds in $zram_sizes; do
 		local sys_path="/sys/block/zram${i}/disksize"
-		echo "$ds" >	$sys_path || \
-			echo "FAIL can't set '$ds' to $sys_path"
 
-		i=$(($i + 1))
+		if ! echo "$ds" > "$sys_path"; then
+			zram_error "can't set disk size '$ds' on /dev/zram$i"
+			i=$(($i + 1))
+			continue
+		fi
+
 		echo "$sys_path = '$ds'"
+		i=$(($i + 1))
 	done
-
-	echo "zram set disksizes: OK"
 }
 
 zram_set_memlimit()
