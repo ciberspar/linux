@@ -239,16 +239,22 @@ zram_makeswap()
 zram_swapoff()
 {
 	local i=
+	local failed=0
+
 	for i in $(seq $dev_start $dev_end); do
 		swapoff /dev/zram$i > err.log 2>&1
 		if [ $? -ne 0 ]; then
 			cat err.log
-			echo "FAIL swapoff /dev/zram$i failed"
+			zram_error "swapoff failed on /dev/zram$i"
+			failed=1
 		fi
 	done
+
 	dev_makeswap=-1
 
-	echo "zram swapoff: OK"
+	if [ "$failed" -eq 0 ]; then
+		echo "zram swapoff: OK"
+	fi
 }
 
 zram_makefs()
