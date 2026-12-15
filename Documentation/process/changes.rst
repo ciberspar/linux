@@ -123,10 +123,10 @@ Binutils 2.30 or newer is needed to build the kernel.
 pkg-config
 ----------
 
-The build system, as of 4.18, requires pkg-config to check for installed
-kconfig tools and to determine flags settings for use in
-'make {g,x}config'.  Previously pkg-config was being used but not
-verified or documented.
+Since Linux 4.18, the build system requires pkg-config to check
+for installed Kconfig tools and determine the flags needed by
+'make {g,x}config'. Ensure pkg-config is installed before
+configuring the kernel.
 
 Flex
 ----
