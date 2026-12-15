@@ -7,7 +7,7 @@ TCID="zram.sh"
 
 run_zram()
 {
-    local skipped=0
+	local skipped=0
 	local failed=0
 	local result
 
@@ -17,27 +17,33 @@ run_zram()
 
 	./zram01.sh
 	result=$?
-	if [ "$result" -eq 1 ]; then
-		failed=1
-	elif [ "$result" -ne 0 ] && [ "$result" -ne 4 ]; then
-		failed=1
-	fi
-	if [ "$result" -eq 4 ]; then
-		skipped=$((skipped + 1))
-	fi
+
+	case "$result" in
+		0)
+			;;
+		4)
+			skipped=$((skipped + 1))
+			;;
+		*)
+			failed=1
+			;;
+	esac
 
 	echo ""
 
 	./zram02.sh
 	result=$?
-	if [ "$result" -eq 1 ]; then
-		failed=1
-	elif [ "$result" -ne 0 ] && [ "$result" -ne 4 ]; then
-		failed=1
-	fi
-	if [ "$result" -eq 4 ]; then
-		skipped=$((skipped + 1))
-	fi
+
+	case "$result" in
+		0)
+			;;
+		4)
+			skipped=$((skipped + 1))
+			;;
+		*)
+			failed=1
+			;;
+	esac
 
 	if [ "$failed" -eq 0 ] && [ "$skipped" -eq 2 ]; then
 		return 4
