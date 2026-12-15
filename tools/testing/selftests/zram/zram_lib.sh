@@ -1,3 +1,4 @@
+
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (c) 2015 Oracle and/or its affiliates. All Rights Reserved.
@@ -5,6 +6,8 @@
 # Author: Alexey Kodanev <alexey.kodanev@oracle.com>
 # Modified: Naresh Kamboj <naresh.kamboj@linaro.org>
 
+dev_makeswap=-1
+dev_mounted=-1
 dev_start=0
 dev_end=-1
 dev_ids=""
@@ -25,6 +28,8 @@ zram_error()
 kernel_version=$(uname -r | cut -d'.' -f1,2)
 kernel_major=${kernel_version%.*}
 kernel_minor=${kernel_version#*.}
+
+trap INT
 
 check_prereqs()
 {
@@ -57,49 +62,54 @@ kernel_gte()
 zram_cleanup()
 {
 	local i
-	local sys_path
 
 	echo "zram cleanup"
 
 	for i in $dev_swap_ids; do
 		if ! swapoff "/dev/zram$i"; then
-			echo "WARNING: swapoff failed on /dev/zram$i" >&2
+			zram_error "swapoff failed on /dev/zram$i during cleanup"
 		fi
 	done
 	dev_swap_ids=""
+	dev_makeswap=-1
 
 	for i in $dev_mounted_ids; do
 		if mountpoint -q "zram$i"; then
 			if ! umount "zram$i"; then
-				echo "WARNING: umount failed on zram$i" >&2
+				zram_error "umount failed on zram$i during cleanup"
 			fi
 		fi
 
-		rm -rf "zram$i"
+		if [ -d "zram$i" ]; then
+			if ! rmdir "zram$i"; then
+				zram_error "failed to remove mount directory zram$i"
+			fi
+		fi
 	done
 	dev_mounted_ids=""
+	dev_mounted=-1
 
 	for i in $dev_ids; do
-		sys_path="/sys/block/zram$i/reset"
-
-		if [ -e "$sys_path" ]; then
-			if ! echo 1 > "$sys_path"; then
-				echo "WARNING: reset failed on zram$i" >&2
+		if [ -e "/sys/block/zram$i/reset" ]; then
+			if ! echo 1 > "/sys/block/zram$i/reset"; then
+				zram_error "reset failed on zram$i"
 			fi
 		fi
 	done
 
 	if [ "$sys_control" -eq 1 ]; then
 		for i in $dev_ids; do
-			if ! echo "$i" > /sys/class/zram-control/hot_remove; then
-				echo "WARNING: hot_remove failed on zram$i" >&2
+			if [ -e "/sys/block/zram$i" ]; then
+				if ! echo "$i" > /sys/class/zram-control/hot_remove; then
+					zram_error "hot_remove failed on zram$i"
+				fi
 			fi
 		done
 	fi
 
 	if [ "$module_load" -eq 1 ]; then
 		if ! rmmod zram > /dev/null 2>&1; then
-			echo "WARNING: failed to unload zram module" >&2
+			zram_error "failed to unload zram module"
 		fi
 	fi
 
@@ -108,6 +118,8 @@ zram_cleanup()
 	dev_mounted_ids=""
 	dev_start=0
 	dev_end=-1
+	dev_makeswap=-1
+	dev_mounted=-1
 	module_load=-1
 	sys_control=-1
 }
@@ -119,9 +131,13 @@ zram_load()
 
 	echo "create '$dev_num' zram device(s)"
 
-	# New kernels with zram-control interface.
+	# zram module loaded, new kernel.
 	if [ -d /sys/class/zram-control ]; then
-		echo "kernel supports zram-control interface"
+		echo "zram modules already loaded, kernel supports" \
+			"zram-control interface"
+
+		dev_start=$(ls /dev/zram* 2>/dev/null | wc -w)
+		dev_end=$((dev_start + dev_num - 1))
 		sys_control=1
 
 		for i in $(seq 1 "$dev_num"); do
@@ -145,20 +161,34 @@ zram_load()
 		return 0
 	fi
 
-	# Legacy kernels without zram-control.
+	# Detect old kernel or built-in.
 	if ! modprobe zram num_devices="$dev_num"; then
 		zram_error "failed to load zram module"
 		return 1
 	fi
 
-	if ! grep -q '^zram ' /proc/modules; then
-		echo "test needs CONFIG_ZRAM=m on old kernels without zram-control"
+	if grep -q '^zram' /proc/modules; then
+		if ! rmmod zram > /dev/null 2>&1; then
+			echo "zram module is being used on old kernel" \
+				"without zram-control interface"
+			return "$ksft_skip"
+		fi
+	else
+		echo "test needs CONFIG_ZRAM=m on old kernels without" \
+			"zram-control interface"
 		return "$ksft_skip"
 	fi
 
-	module_load=1
+	if ! modprobe zram num_devices="$dev_num"; then
+		zram_error "failed to load zram module"
+		return 1
+	fi
 
-	for i in $(seq 0 $((dev_num - 1))); do
+	module_load=1
+	dev_start=0
+	dev_end=$((dev_num - 1))
+
+	for i in $(seq "$dev_start" "$dev_end"); do
 		if [ ! -e "/sys/block/zram$i" ]; then
 			zram_error "zram device $i was not created"
 			zram_cleanup
@@ -180,6 +210,7 @@ zram_max_streams()
 	local sys_path
 	local max_streams
 	local index=1
+	local failed=0
 
 	echo "set max_comp_streams to zram device(s)"
 
@@ -194,12 +225,14 @@ zram_max_streams()
 
 		if [ -z "$max_s" ]; then
 			zram_error "missing max_comp_streams value for zram$i"
+			failed=1
 			index=$((index + 1))
 			continue
 		fi
 
 		if ! echo "$max_s" > "$sys_path"; then
 			zram_error "can't set '$max_s' to $sys_path"
+			failed=1
 			index=$((index + 1))
 			continue
 		fi
@@ -209,11 +242,14 @@ zram_max_streams()
 
 		if [ "$max_s" -ne "$max_streams" ]; then
 			zram_error "can't set max_streams '$max_s', got '$max_streams'"
+			failed=1
 		fi
 
 		echo "$sys_path = '$max_streams'"
 		index=$((index + 1))
 	done
+
+	return "$failed"
 }
 
 zram_compress_alg()
@@ -221,22 +257,36 @@ zram_compress_alg()
 	local i
 	local alg
 	local sys_path
+	local index=1
+	local failed=0
 
 	echo "test that we can set compression algorithm"
 
-	for i in $dev_ids; do
+	for alg in $zram_algs; do
+		i=$(echo "$dev_ids" | cut -d' ' -f"$index")
+
+		if [ -z "$i" ]; then
+			zram_error "missing zram device for compression algorithm '$alg'"
+			failed=1
+			index=$((index + 1))
+			continue
+		fi
+
 		sys_path="/sys/block/zram$i/comp_algorithm"
 		echo "supported algs: $(cat "$sys_path")"
 
-		for alg in $zram_algs; do
-			if ! echo "$alg" > "$sys_path"; then
-				zram_error "can't set compression algorithm '$alg' on /dev/zram$i"
-				continue
-			fi
+		if ! echo "$alg" > "$sys_path"; then
+			zram_error "can't set compression algorithm '$alg' on /dev/zram$i"
+			failed=1
+			index=$((index + 1))
+			continue
+		fi
 
-			echo "$sys_path = '$alg'"
-		done
+		echo "$sys_path = '$alg'"
+		index=$((index + 1))
 	done
+
+	return "$failed"
 }
 
 zram_set_disksizes()
@@ -245,6 +295,7 @@ zram_set_disksizes()
 	local ds
 	local sys_path
 	local index=1
+	local failed=0
 
 	echo "set disk size to zram device(s)"
 
@@ -254,12 +305,14 @@ zram_set_disksizes()
 
 		if [ -z "$ds" ]; then
 			zram_error "missing disk size for zram$i"
+			failed=1
 			index=$((index + 1))
 			continue
 		fi
 
 		if ! echo "$ds" > "$sys_path"; then
 			zram_error "can't set disk size '$ds' on /dev/zram$i"
+			failed=1
 			index=$((index + 1))
 			continue
 		fi
@@ -267,6 +320,8 @@ zram_set_disksizes()
 		echo "$sys_path = '$ds'"
 		index=$((index + 1))
 	done
+
+	return "$failed"
 }
 
 zram_set_memlimit()
@@ -275,6 +330,7 @@ zram_set_memlimit()
 	local ds
 	local sys_path
 	local index=1
+	local failed=0
 
 	echo "set memory limit to zram device(s)"
 
@@ -284,12 +340,14 @@ zram_set_memlimit()
 
 		if [ -z "$ds" ]; then
 			zram_error "missing memory limit for zram$i"
+			failed=1
 			index=$((index + 1))
 			continue
 		fi
 
 		if ! echo "$ds" > "$sys_path"; then
 			zram_error "can't set memory limit '$ds' on /dev/zram$i"
+			failed=1
 			index=$((index + 1))
 			continue
 		fi
@@ -297,6 +355,8 @@ zram_set_memlimit()
 		echo "$sys_path = '$ds'"
 		index=$((index + 1))
 	done
+
+	return "$failed"
 }
 
 zram_makeswap()
@@ -322,6 +382,7 @@ zram_makeswap()
 		fi
 
 		dev_swap_ids="$dev_swap_ids $i"
+		dev_makeswap=$i
 		echo "done with /dev/zram$i"
 	done
 
@@ -372,6 +433,7 @@ zram_makefs()
 			continue
 		fi
 
+		# If requested filesystem is not supported, use ext2.
 		if ! command -v "mkfs.$fs" > /dev/null 2>&1; then
 			fs=ext2
 		fi
@@ -415,10 +477,9 @@ zram_mount()
 		fi
 
 		dev_mounted_ids="$dev_mounted_ids $i"
+		dev_mounted=$i
 		echo "mounted /dev/zram$i"
 	done
-
-	dev_mounted_ids=${dev_mounted_ids# }
 
 	return "$failed"
 }
