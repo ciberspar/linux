@@ -87,7 +87,7 @@ complete patch description and justification for it.  Don't just
 say that this is version N of the patch (series).  Don't expect the
 subsystem maintainer to refer back to earlier patch versions or referenced
 URLs to find the patch description and put that into the patch.
-I.e., the patch (series) and its description should be self-contained.
+I.e., the patch (series) and it's description should be self-contained.
 This benefits both the maintainers and reviewers.  Some reviewers
 probably didn't even receive earlier versions of the patch.
 
