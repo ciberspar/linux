@@ -4,7 +4,7 @@
 #
 # Test checks that we can create swap zram device.
 #
-# Author: Alexey Kododanev <alexey.kodanev@oracle.com>
+# Author: Alexey Kodanev <alexey.kodanev@oracle.com>
 # Modified: Naresh Kamboj <naresh.kamboj@linaro.org>
 
 TCID="zram02"
