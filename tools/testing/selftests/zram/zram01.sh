@@ -6,7 +6,7 @@
 # It fills each device with zeros and checks that compression works.
 #
 # Author: Alexey Kodanev <alexey.kodanev@oracle.com>
-# Modified: Naresh Kamboju <naresh.kamboju@linaro.org>
+# Modified: Naresh Kamboj <naresh.kamboj@linaro.org>
 
 TCID="zram01"
 ERR_CODE=0
@@ -15,17 +15,11 @@ ERR_CODE=0
 
 # Test will create the following number of zram devices:
 dev_num=1
-# This is a list of parameters for zram devices.
-# Number of items must be equal to 'dev_num' parameter.
+
+# Number of items must be equal to dev_num.
 zram_max_streams="2"
 
-# The zram sysfs node 'disksize' value can be either in bytes,
-# or you can use mem suffixes. But in some old kernels, mem
-# suffixes are not supported, for example, in RHEL6.6GA's kernel
-# layer, it uses strict_strtoull() to parse disksize which does
-# not support mem suffixes, in some newer kernels, they use
-# memparse() which supports mem suffixes. So here we just use
-# bytes to make sure everything works correctly.
+# Use bytes for compatibility with older kernels.
 zram_sizes="2097152" # 2MB
 zram_mem_limits="2M"
 zram_filesystems="ext4"
@@ -33,37 +27,71 @@ zram_algs="lzo"
 
 zram_fill_fs()
 {
-	for i in $(seq $dev_start $dev_end); do
+	local i
+	local b
+	local mem_used_total
+	local v
+
+	for i in $dev_ids; do
 		echo "fill zram$i..."
-		local b=0
-		while [ true ]; do
-			dd conv=notrunc if=/dev/zero of=zram${i}/file \
+		b=0
+
+		while true; do
+			dd conv=notrunc if=/dev/zero of="zram${i}/file" \
 				oflag=append count=1 bs=1024 status=none \
 				> /dev/null 2>&1 || break
-			b=$(($b + 1))
+
+			b=$((b + 1))
 		done
+
 		echo "zram$i can be filled with '$b' KB"
 
-		local mem_used_total=`awk '{print $3}' "/sys/block/zram$i/mm_stat"`
-		local v=$((100 * 1024 * $b / $mem_used_total))
-		if [ "$v" -lt 100 ]; then
-			 echo "FAIL compression ratio: 0.$v:1"
-			 ERR_CODE=-1
-			 return
+		mem_used_total=$(awk '{print $3}' \
+			"/sys/block/zram$i/mm_stat")
+
+		if [ -z "$mem_used_total" ] || [ "$mem_used_total" -eq 0 ]; then
+			zram_error "invalid memory usage reported by zram$i"
+			return 1
 		fi
 
-		echo "zram compression ratio: $(echo "scale=2; $v / 100 " | bc):1: OK"
+		v=$((100 * 1024 * b / mem_used_total))
+
+		if [ "$v" -lt 100 ]; then
+			zram_error "compression ratio too low: 0.$v:1"
+			return 1
+		fi
+
+		echo "zram compression ratio: $(echo "scale=2; $v / 100" | bc):1: OK"
 	done
 }
 
 check_prereqs
+
 zram_load || exit $?
-zram_max_streams
-zram_compress_alg
-zram_set_disksizes
-zram_set_memlimit
-zram_makefs
-zram_mount
+
+if [ "$ERR_CODE" -eq 0 ]; then
+	zram_max_streams
+fi
+
+if [ "$ERR_CODE" -eq 0 ]; then
+	zram_compress_alg
+fi
+
+if [ "$ERR_CODE" -eq 0 ]; then
+	zram_set_disksizes
+fi
+
+if [ "$ERR_CODE" -eq 0 ]; then
+	zram_set_memlimit
+fi
+
+if [ "$ERR_CODE" -eq 0 ]; then
+	zram_makefs
+fi
+
+if [ "$ERR_CODE" -eq 0 ]; then
+	zram_mount
+fi
 
 if [ "$ERR_CODE" -eq 0 ]; then
 	zram_fill_fs
@@ -74,7 +102,7 @@ zram_cleanup
 if [ "$ERR_CODE" -ne 0 ]; then
 	echo "$TCID : [FAIL]"
 	exit 1
-else
-	echo "$TCID : [PASS]"
-	exit 0
 fi
+
+echo "$TCID : [PASS]"
+exit 0
