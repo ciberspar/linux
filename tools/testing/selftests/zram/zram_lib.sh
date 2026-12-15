@@ -65,18 +65,22 @@ zram_cleanup()
 
 	echo "zram cleanup"
 
+	# Disable all swap devices activated by this test.
 	for i in $dev_swap_ids; do
 		if ! swapoff "/dev/zram$i"; then
 			zram_error "swapoff failed on /dev/zram$i during cleanup"
 		fi
 	done
+
 	dev_swap_ids=""
 	dev_makeswap=-1
 
+	# Unmount filesystems and remove only test-created directories.
 	for i in $dev_mounted_ids; do
 		if mountpoint -q "zram$i"; then
 			if ! umount "zram$i"; then
 				zram_error "umount failed on zram$i during cleanup"
+				continue
 			fi
 		fi
 
@@ -86,9 +90,11 @@ zram_cleanup()
 			fi
 		fi
 	done
+
 	dev_mounted_ids=""
 	dev_mounted=-1
 
+	# Reset all devices created by this test.
 	for i in $dev_ids; do
 		if [ -e "/sys/block/zram$i/reset" ]; then
 			if ! echo 1 > "/sys/block/zram$i/reset"; then
@@ -97,6 +103,7 @@ zram_cleanup()
 		fi
 	done
 
+	# Remove devices created through zram-control.
 	if [ "$sys_control" -eq 1 ]; then
 		for i in $dev_ids; do
 			if [ -e "/sys/block/zram$i" ]; then
@@ -107,6 +114,7 @@ zram_cleanup()
 		done
 	fi
 
+	# Unload the module only when this test loaded it.
 	if [ "$module_load" -eq 1 ]; then
 		if ! rmmod zram > /dev/null 2>&1; then
 			zram_error "failed to unload zram module"
@@ -136,8 +144,6 @@ zram_load()
 		echo "zram modules already loaded, kernel supports" \
 			"zram-control interface"
 
-		dev_start=$(ls /dev/zram* 2>/dev/null | wc -w)
-		dev_end=$((dev_start + dev_num - 1))
 		sys_control=1
 
 		for i in $(seq 1 "$dev_num"); do
@@ -147,13 +153,23 @@ zram_load()
 				return 1
 			fi
 
+			case "$added_id" in
+				''|*[!0-9]*)
+					zram_error "invalid zram device ID returned by hot_add"
+					zram_cleanup
+					return 1
+					;;
+			esac
+
+			# Register the ID immediately so cleanup can remove it
+			# even if the following sysfs check fails.
+			dev_ids="$dev_ids $added_id"
+
 			if [ ! -e "/sys/block/zram$added_id" ]; then
 				zram_error "zram device $added_id was not created"
 				zram_cleanup
 				return 1
 			fi
-
-			dev_ids="$dev_ids $added_id"
 		done
 
 		dev_ids=${dev_ids# }
@@ -189,13 +205,13 @@ zram_load()
 	dev_end=$((dev_num - 1))
 
 	for i in $(seq "$dev_start" "$dev_end"); do
+		dev_ids="$dev_ids $i"
+
 		if [ ! -e "/sys/block/zram$i" ]; then
 			zram_error "zram device $i was not created"
 			zram_cleanup
 			return 1
 		fi
-
-		dev_ids="$dev_ids $i"
 	done
 
 	dev_ids=${dev_ids# }
@@ -419,7 +435,6 @@ zram_makefs()
 {
 	local i
 	local fs
-	local sys_fs
 	local failed=0
 	local index=1
 
@@ -462,7 +477,14 @@ zram_mount()
 	for i in $dev_ids; do
 		echo "mount /dev/zram$i"
 
-		if ! mkdir -p "zram$i"; then
+		# Do not reuse or remove a directory that existed before the test.
+		if [ -e "zram$i" ] || [ -L "zram$i" ]; then
+			zram_error "mount directory zram$i already exists"
+			failed=1
+			continue
+		fi
+
+		if ! mkdir "zram$i"; then
 			zram_error "can't create mount directory zram$i"
 			failed=1
 			continue
