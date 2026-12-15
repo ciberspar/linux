@@ -62,6 +62,11 @@ kernel_gte()
 zram_cleanup()
 {
 	local i
+	local remaining_swap_ids=""
+	local remaining_mounted_ids=""
+	local remaining_ids=""
+	local blocked_ids=""
+	local reset_failed
 
 	echo "zram cleanup"
 
@@ -69,17 +74,21 @@ zram_cleanup()
 	for i in $dev_swap_ids; do
 		if ! swapoff "/dev/zram$i"; then
 			zram_error "swapoff failed on /dev/zram$i during cleanup"
+			remaining_swap_ids="$remaining_swap_ids $i"
+			blocked_ids="$blocked_ids $i"
 		fi
 	done
 
-	dev_swap_ids=""
-	dev_makeswap=-1
+	dev_swap_ids=${remaining_swap_ids# }
+	[ -z "$dev_swap_ids" ] && dev_makeswap=-1
 
 	# Unmount filesystems and remove only test-created directories.
 	for i in $dev_mounted_ids; do
 		if mountpoint -q "zram$i"; then
 			if ! umount "zram$i"; then
 				zram_error "umount failed on zram$i during cleanup"
+				remaining_mounted_ids="$remaining_mounted_ids $i"
+				blocked_ids="$blocked_ids $i"
 				continue
 			fi
 		fi
@@ -87,49 +96,67 @@ zram_cleanup()
 		if [ -d "zram$i" ]; then
 			if ! rmdir "zram$i"; then
 				zram_error "failed to remove mount directory zram$i"
+				remaining_mounted_ids="$remaining_mounted_ids $i"
 			fi
 		fi
 	done
 
-	dev_mounted_ids=""
-	dev_mounted=-1
+	dev_mounted_ids=${remaining_mounted_ids# }
+	[ -z "$dev_mounted_ids" ] && dev_mounted=-1
 
-	# Reset all devices created by this test.
+	# Reset and remove devices only when they are no longer in use.
 	for i in $dev_ids; do
+		case " $blocked_ids " in
+			*" $i "*)
+				remaining_ids="$remaining_ids $i"
+				continue
+				;;
+		esac
+
+		reset_failed=0
+
 		if [ -e "/sys/block/zram$i/reset" ]; then
 			if ! echo 1 > "/sys/block/zram$i/reset"; then
 				zram_error "reset failed on zram$i"
+				reset_failed=1
+			fi
+		fi
+
+		if [ "$reset_failed" -eq 1 ]; then
+			remaining_ids="$remaining_ids $i"
+			continue
+		fi
+
+		# Remove devices created through zram-control.
+		if [ "$sys_control" -eq 1 ] &&
+		   [ -e "/sys/block/zram$i" ]; then
+			if ! echo "$i" > /sys/class/zram-control/hot_remove; then
+				zram_error "hot_remove failed on zram$i"
+				remaining_ids="$remaining_ids $i"
 			fi
 		fi
 	done
 
-	# Remove devices created through zram-control.
-	if [ "$sys_control" -eq 1 ]; then
-		for i in $dev_ids; do
-			if [ -e "/sys/block/zram$i" ]; then
-				if ! echo "$i" > /sys/class/zram-control/hot_remove; then
-					zram_error "hot_remove failed on zram$i"
-				fi
-			fi
-		done
-	fi
+	dev_ids=${remaining_ids# }
 
 	# Unload the module only when this test loaded it.
-	if [ "$module_load" -eq 1 ]; then
-		if ! rmmod zram > /dev/null 2>&1; then
+	if [ "$module_load" -eq 1 ] && [ -z "$dev_ids" ]; then
+		if rmmod zram > /dev/null 2>&1; then
+			module_load=-1
+		else
 			zram_error "failed to unload zram module"
 		fi
 	fi
 
-	dev_ids=""
-	dev_swap_ids=""
-	dev_mounted_ids=""
 	dev_start=0
 	dev_end=-1
 	dev_makeswap=-1
 	dev_mounted=-1
-	module_load=-1
-	sys_control=-1
+
+	if [ -z "$dev_ids" ] && [ -z "$dev_swap_ids" ] &&
+	   [ -z "$dev_mounted_ids" ]; then
+		sys_control=-1
+	fi
 }
 
 zram_load()
